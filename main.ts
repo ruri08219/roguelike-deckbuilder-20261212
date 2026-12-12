@@ -2,17 +2,18 @@
 // game/ folder, plain static files a desktop browser loads offline (game/index.html and its ES
 // modules, no library and no network request), and the program hands it in. It copies game/ and
 // screenshots/ from beside this file to /output and writes /output/dossier.json, the summary the
-// judge reads, with the vendored make.fun library. A starting point, not a winner: Block Dodger, a
-// plain 2D canvas game where a paddle dodges falling blocks and catches coins, with a title screen,
-// score, lives and levels, game over and restart, flat colours and no sound. Build your own game
-// (any genre, any library you vendor under game/, or none), put your 3 or 4 PNG or JPEG screenshots
-// in screenshots/ (the first by name is the cover) and run it.
+// judge reads, with the vendored make.fun library. The game handed in here is Lanternfall, a
+// roguelike deckbuilder about a lantern-keeper climbing a drowned tower: twelve floors of branching
+// rooms, a deck drafted card by card from twenty-seven designs, ten relics, enemies whose next move
+// is always shown before it lands, and a cracked bell waiting at the top. It is drawn on one canvas
+// with hand-shaped vector art, plays with mouse, touch or keyboard, and sounds its own WebAudio bells.
 //
 // Serve it locally with `node serve.ts`, then open http://localhost:8080.
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 
 import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { closeSync, lstatSync, openSync, readdirSync, readSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,6 +22,73 @@ import { DOSSIER_MAX_BYTES, DOSSIER_MAX_IMAGES, DossierError, GAME_PATH_MAX_BYTE
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
+
+// ---- Lanternfall entry audit -------------------------------------------------
+// Before anything is copied, walk the game tree and read the definition files
+// so the run announces exactly what is being handed in: how many files and
+// bytes the climb weighs, and whether the tower still holds the twelve
+// floors, twenty-seven cards, ten relics and ten inhabitants the title
+// promises. A missing page, module or screenshot stops the run here with a
+// named complaint instead of surfacing later as an opaque copy failure.
+const lanternfallShots = ['1-battle.jpg', '2-map.jpg', '3-reward.jpg', '4-boss.jpg'];
+
+function lanternfallTree(dir: string): { files: number; bytes: number } {
+  let files = 0;
+  let bytes = 0;
+  const stack = [dir];
+  while (stack.length > 0) {
+    const current = stack.pop()!;
+    for (const entry of readdirSync(current, { withFileTypes: true })) {
+      const path = join(current, entry.name);
+      if (entry.isDirectory()) stack.push(path);
+      else if (entry.isFile()) {
+        files += 1;
+        bytes += lstatSync(path).size;
+      }
+    }
+  }
+  return { files, bytes };
+}
+
+function lanternfallDefs(file: string): number {
+  const source = readFileSync(join(here, 'game', 'src', file), 'utf8');
+  return (source.match(/\{\s*id:\s*'/g) ?? []).length;
+}
+
+function lanternfallFloors(): number {
+  const config = readFileSync(join(here, 'game', 'src', 'config.js'), 'utf8');
+  const found = config.match(/floors:\s*(\d+)/);
+  return found ? Number(found[1]) : 0;
+}
+
+function lanternfallAudit(): void {
+  const wanted = [
+    join('game', 'index.html'),
+    join('game', 'src', 'cards.js'),
+    join('game', 'src', 'relics.js'),
+    join('game', 'src', 'enemies.js'),
+    join('game', 'src', 'config.js'),
+    ...lanternfallShots.map((shot) => join('screenshots', shot)),
+  ];
+  const missing = wanted.filter((rel) => !existsSync(join(here, rel)));
+  if (missing.length > 0) {
+    for (const rel of missing) console.error(`lanternfall: cannot hand in the climb, ${rel} is missing`);
+    process.exit(1);
+  }
+  const tree = lanternfallTree(join(here, 'game'));
+  const floors = lanternfallFloors();
+  const cards = lanternfallDefs('cards.js');
+  const relics = lanternfallDefs('relics.js');
+  const inhabitants = lanternfallDefs('enemies.js');
+  console.log(`lanternfall: ${floors} floors, ${cards} cards, ${relics} relics, ${inhabitants} inhabitants`);
+  console.log(`lanternfall: game/ holds ${tree.files} files, ${tree.bytes.toLocaleString('en-US')} bytes; ${lanternfallShots.length} screenshots ready`);
+  if (floors !== 12 || cards !== 27 || relics !== 10) {
+    console.error('lanternfall: the tower no longer matches its title (12 rooms, 27 cards, one hollow bell)');
+    process.exit(1);
+  }
+}
+
+lanternfallAudit();
 
 mkdirSync(out, { recursive: true });
 cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });
@@ -43,6 +111,7 @@ try {
     join(out, 'dossier.json'),
     buildDossier(out, caps),
   );
+  console.log('lanternfall: dossier.json written — the keeper\'s climb is ready for the judge');
 } catch (err) {
   if (!(err instanceof DossierError)) throw err;
   // buildDossier stops at its first refusal; print every one, each path with the cap it is over, and exit 1. The

@@ -647,10 +647,26 @@ function drawBattle(ctx, boxes, state) {
     boxes.push({ id: 'enemy', x: rect.x, y: rect.y, w: rect.w, h: rect.h, data: i });
   });
 
-  // Incoming damage warning + End Turn.
+  // Incoming damage warning + End Turn. The number is read against the
+  // keeper's guard: fully blocked reads calm, a leak through Block names
+  // the HP it will cost, and a blow that ends the climb pulses as LETHAL
+  // so the player knows this turn must find Block, Weak, or a kill.
   const incoming = incomingDamage(combat);
-  if (incoming > 0) text(ctx, `Incoming attack: ${incoming}`, 1155, 400, '700 18px Georgia, serif', COLOR.red);
-  else text(ctx, 'No attack incoming', 1155, 400, FONT.small, COLOR.green);
+  const throughBlock = Math.max(0, incoming - combat.player.block);
+  if (incoming <= 0) {
+    text(ctx, 'No attack incoming', 1155, 400, FONT.small, COLOR.green);
+  } else if (throughBlock >= run.hp) {
+    const pulse = 0.72 + Math.sin(time * 7) * 0.28;
+    ctx.save();
+    ctx.globalAlpha = pulse;
+    text(ctx, `LETHAL: ${incoming} incoming`, 1155, 392, '700 19px Georgia, serif', COLOR.red);
+    ctx.restore();
+    text(ctx, 'Block, weaken, or kill — now', 1155, 412, '700 12px Georgia, serif', COLOR.emberHot);
+  } else if (throughBlock > 0) {
+    text(ctx, `Incoming ${incoming} — lose ${throughBlock} HP`, 1155, 400, '700 17px Georgia, serif', COLOR.red);
+  } else {
+    text(ctx, `Incoming ${incoming} — fully blocked`, 1155, 400, '700 16px Georgia, serif', COLOR.green);
+  }
   button(ctx, boxes, 'endTurn', 1055, 416, 200, 58, 'END TURN  (E)', { fill: '#6b2430', font: '700 20px Georgia, serif' });
   text(ctx, `Turn ${combat.turn}`, 1155, 492, FONT.small, COLOR.inkDim);
 

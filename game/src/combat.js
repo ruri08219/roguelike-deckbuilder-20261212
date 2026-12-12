@@ -118,7 +118,12 @@ export function damagePlayer(combat, run, base, attacker = null) {
   return dealt;
 }
 
-/** Total attack damage the living enemies threaten this turn (for the UI). */
+/**
+ * Total attack damage the living enemies threaten this turn (for the UI).
+ * Mirrors damagePlayer exactly: Weak softens each hit first, then the
+ * keeper's own Vulnerable swells every hit by half, floored per hit — so
+ * the warning number never understates what ending the turn will cost.
+ */
 export function incomingDamage(combat) {
   let total = 0;
   for (const enemy of combat.enemies) {
@@ -127,6 +132,7 @@ export function incomingDamage(combat) {
     if (intent.kind !== 'attack') continue;
     let per = intent.amount + enemy.strength;
     if (enemy.weak > 0) per = Math.floor(per * 0.75);
+    if (combat.player.vulnerable > 0) per = Math.floor(per * 1.5);
     total += per * (intent.hits || 1);
   }
   return total;
